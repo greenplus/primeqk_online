@@ -58,6 +58,10 @@
             user-select: none;
             -webkit-touch-callout: none;
         }
+        button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
         .room-section-title {
             margin: 10px 0 4px;
         }
@@ -383,6 +387,7 @@ let currentRoomState = "waiting";
 let isWaiting = false;
 let playerId = null;
 let playerName = null;
+let currentTurnName = null;
 let turnStartAt = null;
 let turnTimerId = null;
 let lastTurnName = null;
@@ -806,8 +811,18 @@ function requestRoomCounts() {
 
 function updatePlayButtonState() {
     const playBtn = document.getElementById('play-btn');
-    if (!playBtn) return;
-    playBtn.disabled = appState !== "playing" || !isWaiting || selectedCards.length === 0;
+    const drawBtn = document.getElementById('draw-btn');
+    const passBtn = document.getElementById('pass-btn');
+    const canAct = isMyTurn();
+    if (playBtn) {
+        playBtn.disabled = !canAct || selectedCards.length === 0 || (compositeMode && compositeTokens.length === 0);
+    }
+    if (drawBtn) drawBtn.disabled = !canAct;
+    if (passBtn) passBtn.disabled = !canAct;
+}
+
+function isMyTurn() {
+    return appState === "playing" && isWaiting && !!playerName && currentTurnName === playerName;
 }
 
 function renderScoreRecord(msg) {
@@ -847,6 +862,7 @@ function clearLocalHandState() {
 }
 
 function renderCurrentTurn(turnName) {
+    currentTurnName = turnName || null;
     const currentTurnEl = document.getElementById('current-turn');
     if (!currentTurnEl) return;
     currentTurnEl.classList.remove('my-turn');
@@ -856,6 +872,7 @@ function renderCurrentTurn(turnName) {
     } else {
         currentTurnEl.innerText = turnName || "(未設定)";
     }
+    updatePlayButtonState();
 }
 
 function startTurnTimer(turnName) {
@@ -1319,6 +1336,7 @@ function requestPrimeAssist() {
     ws.send(JSON.stringify({
         type: "get_prime_assist",
         selected_card_ids: selectedCards.map(card => card.card_id),
+        composite_card_ids: compositeTokens.filter(token => token.kind === 'card').map(token => token.card_id),
         filters: primeAssistFilters,
         limit: primeAssistFilters.limit_mode === "fifty" ? 50 : 10
     }));
@@ -1756,6 +1774,10 @@ function updateJokerSelectors() {
 
 
 function playCards() {
+    if (!isMyTurn()) {
+        updatePlayButtonState();
+        return;
+    }
     // 自分の手札を card_id で引けるように（Joker判定に使用）
     const handById = Object.fromEntries((myHand || []).map(c => [c.card_id, c]));
     if (selectedCards.length === 0) {
@@ -1851,10 +1873,18 @@ function playCards() {
 }
 
 function drawCard() {
+    if (!isMyTurn()) {
+        updatePlayButtonState();
+        return;
+    }
     ws.send(JSON.stringify({type: "draw_card"}));
 }
 
 function passTurn() {
+    if (!isMyTurn()) {
+        updatePlayButtonState();
+        return;
+    }
     ws.send(JSON.stringify({type: "pass"}));
 }
 
@@ -1882,7 +1912,9 @@ document.getElementById('add-cpu-btn').onclick = addCpu;
 document.getElementById('remove-cpu-btn').onclick = removeCpu;
 document.getElementById('chat-btn').onclick = () => {
     const chatInput = document.getElementById('chat-input');
-    ws.send(JSON.stringify({type: "chat", message: chatInput.value}));
+    const message = chatInput.value.trim();
+    if (!message) return;
+    ws.send(JSON.stringify({type: "chat", message}));
     chatInput.value = '';
 };
 document.getElementById('chat-input').addEventListener('keydown', (event) => {
