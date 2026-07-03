@@ -62,6 +62,34 @@
             opacity: 0.45;
             cursor: not-allowed;
         }
+        #state-room-list {
+            display: flex;
+            flex-direction: column;
+        }
+        #top-intro {
+            order: 1;
+            max-width: 760px;
+        }
+        #state-room-list > h2 {
+            display: none;
+        }
+        #name-prompt {
+            order: 2;
+            margin: 8px 0 4px;
+        }
+        #your-name-display {
+            order: 3;
+        }
+        #top-settings {
+            order: 4;
+            margin: 4px 0 10px;
+        }
+        #rooms {
+            order: 5;
+        }
+        #room-description {
+            display: none;
+        }
         .room-section-title {
             margin: 10px 0 4px;
         }
@@ -202,6 +230,24 @@
 
   <!-- 部屋一覧 -->
   <div id="state-room-list">
+      <section id="top-intro">
+          <h2>素数大富豪＋</h2>
+          <p><a href="https://greenplus.github.io/">創作TOP</a></p>
+          <p>素数大富豪＋へようこそ。いろいろなルールの素数大富豪をオンラインで遊べる対戦プラットフォームです。</p>
+          <p>本サイトはpermil氏の
+          <span class="link"><a href="https://permil.net/pd/">素数大富豪オンライン</a></span>
+          を参考に開発されています。</p>
+          <p>現在の主な内容</p>
+          <ul>
+              <li>初期手札枚数5～11枚</li>
+              <li>四つ子素数大富豪あり</li>
+              <li>素数表登録、アシスト機能あり</li>
+              <li><span class="rainbow-text">CPU対戦新規実装</span></li>
+          </ul>
+          <p>イベント部屋は現在準備中です。今までの記録は
+          <a href="https://docs.google.com/spreadsheets/d/1w42QneoEduINdyTf1nWM7ODCRNWF_yU-Pfdi2G9PqLI/edit?usp=sharing">こちら</a>
+          から確認できます。</p>
+      </section>
       <h2>素数大富豪＋</h2>
       <div id="rooms"></div>
       <div id="name-prompt">
@@ -210,6 +256,14 @@
         <button id="name-btn">決定</button>
       </div>
       <div id="your-name-display" style="margin: 8px 0; font-weight: bold;"></div>
+      <details id="top-settings">
+          <summary>詳細設定</summary>
+          <label for="top-face-mode-select">絵札表示：</label>
+          <select id="top-face-mode-select">
+              <option value="letters">TJQK</option>
+              <option value="bold">太字数字</option>
+          </select>
+      </details>
       <div id="room-description">
           <p>素数大富豪＋へようこそ！</p>
           <p>素数大富豪＋はpermil氏の「
@@ -397,6 +451,7 @@ let registeredPrimeValues = new Set();
 let registeredCompositeValues = new Set();
 let registeredSampleOptions = [];
 let primeAssistTimerId = null;
+let lastPrimeAssistCandidates = [];
 const roomCategoryDescriptions = {
     Classic: "いつもの素数大富豪。手札枚数を減らせば初心者も安心。",
     Plus: "様々な特殊ルールを、自動判定付きで遊ぼう。",
@@ -472,6 +527,8 @@ let primeAssistFilters = {
     card_count: "1",
     face_mode: "letters"
 };
+const faceModeFilter = primeAssistFilterDefs.find(def => def.key === "face_mode");
+if (faceModeFilter) faceModeFilter.showInGame = false;
 
 function arrangeGameControls() {
     const selectedRow = document.getElementById('selected-row');
@@ -503,6 +560,7 @@ function arrangeGameControls() {
     }
 }
 arrangeGameControls();
+initTopPageControls();
 
 // ゲーム状態
 // field-numberは直接DOMに
@@ -1005,6 +1063,10 @@ function updateCpuControls() {
 }
 
 function joinRoom(roomId) {
+    saveNameFromInput();
+    if (playerName) {
+        ws.send(JSON.stringify({ type: "set_name", name: playerName }));
+    }
     ws.send(JSON.stringify({type: "join_room", room_id: roomId}));
     currentRoom = roomId;
     currentRoomState = "waiting";
@@ -1238,6 +1300,7 @@ function renderPrimeAssistControls() {
     if (!controls || controls.dataset.ready === "1") return;
     controls.dataset.ready = "1";
     primeAssistFilterDefs.forEach(def => {
+        if (def.showInGame === false) return;
         const group = document.createElement('span');
         group.className = 'prime-assist-filter';
         group.dataset.filterKey = def.key;
@@ -1402,6 +1465,7 @@ function renderPrimeAssist(msg) {
     list.innerHTML = '';
 
     const candidates = msg.candidates || [];
+    lastPrimeAssistCandidates = candidates;
     if (!currentRoomRegistrationEnabled || !currentRoomAssistEnabled || appState !== "playing") {
         panel.style.display = 'none';
         return;
@@ -1888,6 +1952,37 @@ function passTurn() {
     ws.send(JSON.stringify({type: "pass"}));
 }
 
+function updateSavedNameDisplay() {
+    const display = document.getElementById('your-name-display');
+    if (!display) return;
+    display.innerText = playerName ? `あなたの名前：${playerName}` : "";
+}
+
+function saveNameFromInput() {
+    const input = document.getElementById('name-input');
+    const name = input ? input.value.trim() : "";
+    playerName = name || null;
+    updateSavedNameDisplay();
+    return !!name;
+}
+
+function initTopPageControls() {
+    const nameLabel = document.querySelector('label[for="name-input"]');
+    const nameInput = document.getElementById('name-input');
+    const nameBtn = document.getElementById('name-btn');
+    const faceSelect = document.getElementById('top-face-mode-select');
+    if (nameLabel) nameLabel.textContent = 'あなたの名前：';
+    if (nameInput) nameInput.placeholder = '名前を入力（空ならプレイヤー番号）';
+    if (nameBtn) nameBtn.textContent = '名前を保存';
+    if (faceSelect) {
+        faceSelect.value = primeAssistFilters.face_mode;
+        faceSelect.onchange = () => {
+            primeAssistFilters.face_mode = faceSelect.value;
+            renderPrimeAssist({candidates: lastPrimeAssistCandidates || []});
+        };
+    }
+}
+
 // ボタンのイベントハンドラ設定
 // 名前決定ボタン
 document.getElementById('name-btn').onclick = () => {
@@ -1905,6 +2000,7 @@ document.getElementById('name-btn').onclick = () => {
     document.getElementById('name-prompt').style.display = 'none';
 };
 
+document.getElementById('name-btn').onclick = saveNameFromInput;
 document.getElementById('status-btn').onclick = toggleStatus;
 document.getElementById('leave-btn').onclick = leaveRoom;
 document.getElementById('start-btn').onclick = startGame;
