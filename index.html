@@ -426,33 +426,42 @@ const roomCategoryDescriptions = {
 };
 const primeAssistFilterDefs = [
     {
+        key: "count_scope",
+        options: [
+            {value: "field", label: "出せる数"},
+            {value: "all", label: "何枚でも"},
+            {value: "specified", label: "枚数指定"}
+        ]
+    },
+    {
         key: "target_scope",
         options: [
-            {value: "auto", label: "対象:自動"},
+            {value: "all", label: "対象:全体"},
             {value: "selected", label: "対象:選択中"},
             {value: "unselected", label: "対象:未選択"}
         ]
     },
     {
-        key: "limit_mode",
+        key: "kind_scope",
         options: [
-            {value: "ten", label: "10個"},
-            {value: "fifty", label: "50個"}
+            {value: "all", label: "全部"},
+            {value: "prime", label: "素数"},
+            {value: "composite", label: "合成数"}
         ]
     },
     {
         key: "order",
         options: [
-            {value: "weak", label: "弱い順"},
             {value: "strong", label: "強い順"},
+            {value: "weak", label: "弱い順"},
             {value: "efficient", label: "効率順"}
         ]
     },
     {
-        key: "count_scope",
+        key: "limit_mode",
         options: [
-            {value: "field", label: "場の枚数"},
-            {value: "all", label: "全枚数"}
+            {value: "ten", label: "10件"},
+            {value: "fifty", label: "50件"}
         ]
     },
     {
@@ -463,24 +472,8 @@ const primeAssistFilterDefs = [
         ]
     }
 ];
-primeAssistFilterDefs[0].control = "cycle";
-primeAssistFilterDefs[0].options = [
-    {value: "all", label: "対象:手札全体"},
-    {value: "selected", label: "対象:選択中"},
-    {value: "unselected", label: "対象:未選択"}
-];
-primeAssistFilterDefs[2].options = [
-    {value: "strong", label: "強い順"},
-    {value: "weak", label: "弱い順"},
-    {value: "efficient", label: "効率順"}
-];
-primeAssistFilterDefs[3].options = [
-    {value: "field", label: "出せる数"},
-    {value: "all", label: "全枚数"},
-    {value: "specified", label: "枚数指定"}
-];
-primeAssistFilterDefs[3].selectKey = "card_count";
-primeAssistFilterDefs[3].selectOptions = [
+primeAssistFilterDefs[0].selectKey = "card_count";
+primeAssistFilterDefs[0].selectOptions = [
     ...Array.from({length: 11}, (_, index) => {
         const count = String(index + 1);
         return {value: count, label: `${count}枚`};
@@ -488,6 +481,7 @@ primeAssistFilterDefs[3].selectOptions = [
 ];
 let primeAssistFilters = {
     target_scope: "all",
+    kind_scope: "all",
     limit_mode: "ten",
     order: "strong",
     count_scope: "field",
@@ -1431,6 +1425,9 @@ function appendAssistCandidateLabel(parent, candidate) {
     appendAssistCards(parent, candidate.cards, candidate.assigned_numbers);
     if (candidate.kind === "composite" && candidate.expression) {
         parent.appendChild(document.createTextNode(`=${candidate.expression}`));
+    }
+    if (candidate.finishes_hand) {
+        parent.appendChild(document.createTextNode(' [上がり]'));
     }
     if (candidate.field_count_match === false) {
         parent.appendChild(document.createTextNode('*'));
