@@ -62,33 +62,14 @@
             opacity: 0.45;
             cursor: not-allowed;
         }
-        #state-room-list {
-            display: flex;
-            flex-direction: column;
-        }
-        #top-intro {
-            order: 1;
-            max-width: 760px;
-        }
-        #state-room-list > h2 {
-            display: none;
-        }
         #name-prompt {
-            order: 2;
             margin: 8px 0 4px;
         }
-        #your-name-display {
-            order: 3;
-        }
         #top-settings {
-            order: 4;
             margin: 4px 0 10px;
         }
-        #rooms {
-            order: 5;
-        }
         #room-description {
-            display: none;
+            max-width: 760px;
         }
         .room-section-title {
             margin: 10px 0 4px;
@@ -230,26 +211,7 @@
 
   <!-- 部屋一覧 -->
   <div id="state-room-list">
-      <section id="top-intro">
-          <h2>素数大富豪＋</h2>
-          <p><a href="https://greenplus.github.io/">創作TOP</a></p>
-          <p>素数大富豪＋へようこそ。いろいろなルールの素数大富豪をオンラインで遊べる対戦プラットフォームです。</p>
-          <p>本サイトはpermil氏の
-          <span class="link"><a href="https://permil.net/pd/">素数大富豪オンライン</a></span>
-          を参考に開発されています。</p>
-          <p>現在の主な内容</p>
-          <ul>
-              <li>初期手札枚数5～11枚</li>
-              <li>四つ子素数大富豪あり</li>
-              <li>素数表登録、アシスト機能あり</li>
-              <li><span class="rainbow-text">CPU対戦新規実装</span></li>
-          </ul>
-          <p>イベント部屋は現在準備中です。今までの記録は
-          <a href="https://docs.google.com/spreadsheets/d/1w42QneoEduINdyTf1nWM7ODCRNWF_yU-Pfdi2G9PqLI/edit?usp=sharing">こちら</a>
-          から確認できます。</p>
-      </section>
       <h2>素数大富豪＋</h2>
-      <div id="rooms"></div>
       <div id="name-prompt">
         <label for="name-input">あなたの名前：</label>
         <input id="name-input" type="text" placeholder="名前を入力" />
@@ -264,6 +226,7 @@
               <option value="bold">太字数字</option>
           </select>
       </details>
+      <div id="rooms"></div>
       <div id="room-description">
           <p>素数大富豪＋へようこそ！</p>
           <p>素数大富豪＋はpermil氏の「
@@ -271,11 +234,13 @@
           」を参考に開発された、素数大富豪の対戦プラットフォームです。</p>
           <p>様々なルールの素数大富豪で遊べるようになることを願って名付けられました。</p>
           <p>ルール</p>
-          <p>・2人対戦のみ（それ以外の人数では開始できません）</p>
-          <p>・グロタンカットあり</span></p>
-          <p>・ラマヌジャン革命あり</p>
-          <p>・ジョーカーあり</p>
-          <p>・<span class="rainbow-text">合成数出し新規実装</span></p>
+          <p>現在の主な内容</p>
+          <ul>
+              <li>初期手札枚数5～11枚</li>
+              <li>四つ子素数大富豪あり</li>
+              <li>素数表登録、アシスト機能あり</li>
+              <li><span class="rainbow-text">CPU対戦新規実装</span></li>
+          </ul>
           <p>仕様</p>
           <p>・選択中のカードをもう一度クリックすると戻せます</p>
           <p>・ジョーカーは☆で表示されています</p>
@@ -300,6 +265,7 @@
               <li>v2.4 26/06/21 素数リスト制限ルール、アシスト機能を追加</li>
               <!-- <li></li> -->
           </ul>
+          <p><a href="https://greenplus.github.io/">創作TOP</a></p>
       </div>
   </div>
 
@@ -455,7 +421,8 @@ let lastPrimeAssistCandidates = [];
 const roomCategoryDescriptions = {
     Classic: "いつもの素数大富豪。手札枚数を減らせば初心者も安心。",
     Plus: "様々な特殊ルールを、自動判定付きで遊ぼう。",
-    Neo: "素数リストでアシストされる、全く新しい体験の素数大富豪。"
+    Neo: "素数リストでアシストされる、全く新しい体験の素数大富豪。",
+    Events: "イベント「素数大富豪百鬼夜行」不定期開催中。今までの記録はこちら。"
 };
 const primeAssistFilterDefs = [
     {
@@ -993,19 +960,32 @@ function updateRoomDisplay() {
         const category = roomCategories[roomId] || "Other";
         if (!categoryNames.includes(category)) categoryNames.push(category);
     });
+    Object.keys(roomCategoryDescriptions).forEach(category => {
+        if (!categoryNames.includes(category)) categoryNames.push(category);
+    });
 
     categoryNames.forEach(category => {
         const roomIds = sortedRoomIds.filter(roomId => (roomCategories[roomId] || "Other") === category);
-        if (!roomIds.length) return;
+        const categoryDescription = roomCategoryDescriptions[category] || "";
+        if (!roomIds.length && !categoryDescription) return;
 
         const heading = document.createElement('h3');
         heading.className = 'room-section-title';
         heading.innerText = category;
         roomsDiv.appendChild(heading);
-        if (roomCategoryDescriptions[category]) {
+        if (categoryDescription) {
             const description = document.createElement('div');
             description.className = 'room-section-description';
-            description.innerText = roomCategoryDescriptions[category];
+            if (category === "Events") {
+                description.appendChild(document.createTextNode("イベント「素数大富豪百鬼夜行」不定期開催中。今までの記録は"));
+                const link = document.createElement('a');
+                link.href = "https://docs.google.com/spreadsheets/d/1w42QneoEduINdyTf1nWM7ODCRNWF_yU-Pfdi2G9PqLI/edit?usp=sharing";
+                link.textContent = "こちら";
+                description.appendChild(link);
+                description.appendChild(document.createTextNode("。"));
+            } else {
+                description.innerText = categoryDescription;
+            }
             roomsDiv.appendChild(description);
         }
 
