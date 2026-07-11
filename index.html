@@ -408,9 +408,11 @@ let isWaiting = false;
 let playerId = null;
 let playerName = null;
 let currentTurnName = null;
+let currentTurnId = null;
 let turnStartAt = null;
 let turnTimerId = null;
 let lastTurnName = null;
+let lastTurnKey = null;
 let appState = "room-list";
 let registeredPrimeCount = 0;
 let registeredPrimeValues = new Set();
@@ -569,6 +571,16 @@ ws.onmessage = (event) => {
     }
     else if (msg.type === "your_id") {
         playerId = msg.id;
+        if (msg.name && !playerName) {
+            playerName = msg.name;
+            updateSavedNameDisplay();
+        }
+    }
+    else if (msg.type === "name_set") {
+        if (msg.id) playerId = msg.id;
+        playerName = msg.name || playerName;
+        updateSavedNameDisplay();
+        renderCurrentTurn(currentTurnName, currentTurnId);
     }
     else if (msg.type === "update_room_status") {
         // playerが部屋に入っているか、対戦か観戦かに限って更新
@@ -691,9 +703,9 @@ ws.onmessage = (event) => {
     else if (msg.type === "game_update") {
         // action_result, penalty, passの統合
         // 現在のターン、デッキ枚数、場のカードの更新
-        renderCurrentTurn(msg.current_turn);
-        if (msg.current_turn !== lastTurnName) {
-            startTurnTimer(msg.current_turn);
+        renderCurrentTurn(msg.current_turn, msg.current_turn_id);
+        if (turnKey(msg.current_turn, msg.current_turn_id) !== lastTurnKey) {
+            startTurnTimer(msg.current_turn, msg.current_turn_id);
         }
         document.getElementById('deck-count').innerText = msg.deck_count;
         // スートは抜いて数を半角スペース区切りで繋げる
@@ -755,9 +767,9 @@ ws.onmessage = (event) => {
     }
     else if (msg.type === "turn_update" || msg.type === "next_turn") {
         // ターン表示の更新
-        renderCurrentTurn(msg.current_turn);
+        renderCurrentTurn(msg.current_turn, msg.current_turn_id);
         if (msg.reset_timer !== false) {
-            startTurnTimer(msg.current_turn);
+            startTurnTimer(msg.current_turn, msg.current_turn_id);
         }
         console.log("Turn update = ", msg.current_turn);
         schedulePrimeAssist();
@@ -769,6 +781,8 @@ ws.onmessage = (event) => {
         // ゲーム終了時の処理
         // ログはlog_chatで送信
         clearLocalHandState();
+        currentTurnName = null;
+        currentTurnId = null;
         currentRoomState = msg.state || "waiting";
         updateCpuControls();
         setState("in-room");
@@ -841,7 +855,13 @@ function updatePlayButtonState() {
 }
 
 function isMyTurn() {
-    return appState === "playing" && isWaiting && !!playerName && currentTurnName === playerName;
+    if (appState !== "playing" || !isWaiting) return false;
+    if (playerId && currentTurnId) return currentTurnId === playerId;
+    return !!playerName && currentTurnName === playerName;
+}
+
+function turnKey(turnName, turnId) {
+    return turnId ? `id:${turnId}` : `name:${turnName || ""}`;
 }
 
 function renderScoreRecord(msg) {
@@ -880,13 +900,14 @@ function clearLocalHandState() {
     document.getElementById('hand-counts').innerText = "(未設定)";
 }
 
-function renderCurrentTurn(turnName) {
+function renderCurrentTurn(turnName, turnId = null) {
     currentTurnName = turnName || null;
+    currentTurnId = turnId || null;
     const currentTurnEl = document.getElementById('current-turn');
     if (!currentTurnEl) return;
     currentTurnEl.classList.remove('my-turn');
-    if (turnName && playerName && turnName === playerName) {
-        currentTurnEl.innerText = `${turnName}（自分）`;
+    if (isMyTurn()) {
+        currentTurnEl.innerText = `${turnName || playerName || "あなた"}（自分）`;
         currentTurnEl.classList.add('my-turn');
     } else {
         currentTurnEl.innerText = turnName || "(未設定)";
@@ -894,7 +915,7 @@ function renderCurrentTurn(turnName) {
     updatePlayButtonState();
 }
 
-function startTurnTimer(turnName) {
+function startTurnTimer(turnName, turnId = null) {
     if (!turnName) {
         stopTurnTimer();
         return;
@@ -902,6 +923,7 @@ function startTurnTimer(turnName) {
 
     turnStartAt = Date.now();
     lastTurnName = turnName;
+    lastTurnKey = turnKey(turnName, turnId);
 
     if (turnTimerId !== null) {
         clearInterval(turnTimerId);
@@ -921,6 +943,7 @@ function stopTurnTimer() {
     }
     turnStartAt = null;
     lastTurnName = null;
+    lastTurnKey = null;
 
     const elapsedEl = document.getElementById('turn-elapsed');
     if (elapsedEl) {
@@ -1064,6 +1087,8 @@ function joinRoom(roomId) {
 function leaveRoom() {
     ws.send(JSON.stringify({type: "leave_room"}));
     currentRoom = null;
+    currentTurnName = null;
+    currentTurnId = null;
     updateRoomDescription();
     isWaiting = false;
     document.getElementById('player-status').innerText = '観戦中';
@@ -1938,9 +1963,18 @@ function updateSavedNameDisplay() {
 function saveNameFromInput() {
     const input = document.getElementById('name-input');
     const name = input ? input.value.trim() : "";
-    playerName = name || null;
+    if (name) {
+        playerName = name;
+    }
     updateSavedNameDisplay();
     return !!name;
+}
+
+function sendSavedNameIfNeeded() {
+    if (!saveNameFromInput()) return;
+    if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "set_name", name: playerName }));
+    }
 }
 
 function initTopPageControls() {
@@ -1960,24 +1994,7 @@ function initTopPageControls() {
     }
 }
 
-// ボタンのイベントハンドラ設定
-// 名前決定ボタン
-document.getElementById('name-btn').onclick = () => {
-    const input = document.getElementById('name-input');
-    const name = input.value.trim();
-    if (!name) {
-      alert("名前を入力してください");
-      return;
-    }
-    playerName = name;
-    // WSがオープンしたら送る or すぐ送れるなら即送信
-    ws.send(JSON.stringify({ type: "set_name", name }));
-    // 入力欄を隠して次のUIへ
-    document.getElementById('your-name-display').innerText = `あなたの名前：${playerName}`;
-    document.getElementById('name-prompt').style.display = 'none';
-};
-
-document.getElementById('name-btn').onclick = saveNameFromInput;
+document.getElementById('name-btn').onclick = sendSavedNameIfNeeded;
 document.getElementById('status-btn').onclick = toggleStatus;
 document.getElementById('leave-btn').onclick = leaveRoom;
 document.getElementById('start-btn').onclick = startGame;
