@@ -396,12 +396,14 @@ let roomCompositeFlags = {};
 let roomPrimeRules = {};
 let roomAssistFlags = {};
 let roomRegistrationFlags = {};
+let roomHnpChallengeFlags = {};
 let roomDescriptions = {};
 let roomCpuProfiles = {};
 let currentRoomAllowComposite = false;
 let currentRoomPrimeRule = null;
 let currentRoomAssistEnabled = false;
 let currentRoomRegistrationEnabled = false;
+let currentRoomHnpChallengeEnabled = false;
 let currentRoomHasCpu = false;
 let currentRoomState = "waiting";
 let isWaiting = false;
@@ -561,6 +563,7 @@ ws.onmessage = (event) => {
           if (msg.prime_rules) roomPrimeRules = msg.prime_rules;
           if (msg.assist_enabled) roomAssistFlags = msg.assist_enabled;
           if (msg.registration_enabled) roomRegistrationFlags = msg.registration_enabled;
+          if (msg.hnp_challenge_enabled) roomHnpChallengeFlags = msg.hnp_challenge_enabled;
           if (msg.room_descriptions) roomDescriptions = msg.room_descriptions;
           if (msg.cpu_profiles) roomCpuProfiles = msg.cpu_profiles;
           if (Array.isArray(msg.registered_sample_options)) {
@@ -593,6 +596,7 @@ ws.onmessage = (event) => {
         if (msg.prime_rule) roomPrimeRules[msg.room_id] = msg.prime_rule;
         if (typeof msg.assist_enabled === "boolean") roomAssistFlags[msg.room_id] = msg.assist_enabled;
         if (typeof msg.registration_enabled === "boolean") roomRegistrationFlags[msg.room_id] = msg.registration_enabled;
+        if (typeof msg.hnp_challenge_enabled === "boolean") roomHnpChallengeFlags[msg.room_id] = msg.hnp_challenge_enabled;
         updateRoomDisplay();
 
         if (currentRoom === msg.room_id) {
@@ -603,6 +607,10 @@ ws.onmessage = (event) => {
                 currentRoomRegistrationEnabled = msg.registration_enabled;
                 syncRegisteredPrimePanel();
                 schedulePrimeAssist();
+            }
+            if (typeof msg.hnp_challenge_enabled === "boolean") {
+                currentRoomHnpChallengeEnabled = msg.hnp_challenge_enabled;
+                updateRegisteredPlayStatus();
             }
             if (typeof msg.assist_enabled === "boolean") {
                 currentRoomAssistEnabled = msg.assist_enabled;
@@ -645,6 +653,10 @@ ws.onmessage = (event) => {
             currentRoomRegistrationEnabled = msg.registration_enabled;
             syncRegisteredPrimePanel();
         }
+        if (typeof msg.hnp_challenge_enabled === "boolean") {
+            currentRoomHnpChallengeEnabled = msg.hnp_challenge_enabled;
+            updateRegisteredPlayStatus();
+        }
         if (typeof msg.description === "string") {
             roomDescriptions[currentRoom] = msg.description;
             updateRoomDescription();
@@ -680,6 +692,10 @@ ws.onmessage = (event) => {
         if (typeof msg.registration_enabled === "boolean") {
             currentRoomRegistrationEnabled = msg.registration_enabled;
             syncRegisteredPrimePanel();
+        }
+        if (typeof msg.hnp_challenge_enabled === "boolean") {
+            currentRoomHnpChallengeEnabled = msg.hnp_challenge_enabled;
+            updateRegisteredPlayStatus();
         }
         if (typeof msg.description === "string") {
             roomDescriptions[currentRoom] = msg.description;
@@ -733,6 +749,10 @@ ws.onmessage = (event) => {
         if (typeof msg.registration_enabled === "boolean") {
             currentRoomRegistrationEnabled = msg.registration_enabled;
             syncRegisteredPrimePanel();
+        }
+        if (typeof msg.hnp_challenge_enabled === "boolean") {
+            currentRoomHnpChallengeEnabled = msg.hnp_challenge_enabled;
+            updateRegisteredPlayStatus();
         }
         if (typeof msg.assist_enabled === "boolean") {
             currentRoomAssistEnabled = msg.assist_enabled;
@@ -849,6 +869,7 @@ function updatePlayButtonState() {
     const canAct = isMyTurn();
     if (playBtn) {
         playBtn.disabled = !canAct || selectedCards.length === 0 || (compositeMode && compositeTokens.length === 0);
+        playBtn.innerText = isHnpChallengeSelection() ? 'HNPチャレンジ' : '出す';
     }
     if (drawBtn) drawBtn.disabled = !canAct;
     if (passBtn) passBtn.disabled = !canAct;
@@ -1077,6 +1098,7 @@ function joinRoom(roomId) {
     currentRoomPrimeRule = roomPrimeRules[roomId] || null;
     currentRoomAssistEnabled = !!roomAssistFlags[roomId];
     currentRoomRegistrationEnabled = !!roomRegistrationFlags[roomId] || currentRoomPrimeRule === "registered";
+    currentRoomHnpChallengeEnabled = !!roomHnpChallengeFlags[roomId];
     updateRoomDescription();
     syncCompositeAvailability();
     syncRegisteredPrimePanel();
@@ -1097,6 +1119,7 @@ function leaveRoom() {
     currentRoomPrimeRule = null;
     currentRoomAssistEnabled = false;
     currentRoomRegistrationEnabled = false;
+    currentRoomHnpChallengeEnabled = false;
     currentRoomHasCpu = false;
     currentRoomState = "waiting";
     clearLocalHandState();
@@ -1273,9 +1296,18 @@ function selectedCardsNumber() {
     return text;
 }
 
+function isHnpChallengeSelection() {
+    if (!currentRoomHnpChallengeEnabled || compositeMode || selectedCards.length < 2) return false;
+    const number = selectedCardsNumber();
+    if (number === null || number === "57" || number === "1729") return false;
+    return !registeredPrimeValues.has(number);
+}
+
 function updateRegisteredPlayStatus() {
     const el = document.getElementById('registered-play-status');
     if (!el) return;
+    const playBtn = document.getElementById('play-btn');
+    if (playBtn) playBtn.innerText = isHnpChallengeSelection() ? 'HNPチャレンジ' : '出す';
     el.style.display = 'none';
     el.innerText = "";
     if (!currentRoomRegistrationEnabled) return;
@@ -1288,9 +1320,14 @@ function updateRegisteredPlayStatus() {
             el.innerText = `登録済み合成数: ${number}`;
             el.style.display = 'inline-block';
         }
-    } else if (registeredPrimeValues.has(number)) {
-        el.innerText = `登録済み素数: ${number}`;
-        el.style.display = 'inline-block';
+    } else {
+        if (registeredPrimeValues.has(number)) {
+            el.innerText = `登録済み素数: ${number}`;
+            el.style.display = 'inline-block';
+        } else if (isHnpChallengeSelection()) {
+            el.innerText = `HNPチャレンジ: ${number} → ランダムな合法順列`;
+            el.style.display = 'inline-block';
+        }
     }
 }
 
