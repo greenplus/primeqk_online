@@ -1482,11 +1482,21 @@ function appendAssistCards(parent, cards, assignedNumbers) {
 }
 
 function appendAssistCandidateLabel(parent, candidate) {
-    const kindLabel = candidate.kind === "composite" ? "合" : "素";
+    const kindLabel = candidate.kind === "composite"
+        ? "合"
+        : candidate.kind === "special"
+            ? "特"
+            : "素";
     parent.appendChild(document.createTextNode(`${kindLabel} `));
     appendAssistCards(parent, candidate.cards, candidate.assigned_numbers);
     if (candidate.kind === "composite" && candidate.expression) {
         parent.appendChild(document.createTextNode(`=${candidate.expression}`));
+    }
+    if (candidate.special_effect === "cut") {
+        parent.appendChild(document.createTextNode(' [カット]'));
+    }
+    if (candidate.special_effect === "revolution") {
+        parent.appendChild(document.createTextNode(' [革命]'));
     }
     if (candidate.finishes_hand) {
         parent.appendChild(document.createTextNode(' [上がり]'));
