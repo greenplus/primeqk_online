@@ -1492,6 +1492,9 @@ function appendAssistCandidateLabel(parent, candidate) {
     if (candidate.kind === "composite" && candidate.expression) {
         parent.appendChild(document.createTextNode(`=${candidate.expression}`));
     }
+    if (candidate.special_effect === "infinity") {
+        parent.appendChild(document.createTextNode(' [∞]'));
+    }
     if (candidate.special_effect === "cut") {
         parent.appendChild(document.createTextNode(' [カット]'));
     }
