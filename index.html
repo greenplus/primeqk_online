@@ -62,6 +62,10 @@
             opacity: 0.45;
             cursor: not-allowed;
         }
+        #chat-btn {
+            min-width: 4.5em;
+            white-space: nowrap;
+        }
         #name-prompt {
             margin: 8px 0 4px;
         }
@@ -1033,6 +1037,8 @@ function updateRoomDisplay() {
             roomEl.innerText = `${roomId} (${roomRules[roomId]}) - 人数:${count}`;
             const joinBtn = document.createElement('button');
             joinBtn.innerText = '入室';
+            joinBtn.disabled = ws.readyState !== WebSocket.OPEN;
+            if (joinBtn.disabled) joinBtn.title = 'サーバーへの接続後に入室できます';
             joinBtn.onclick = () => joinRoom(roomId);
             roomEl.appendChild(joinBtn);
             roomsDiv.appendChild(roomEl);
@@ -1081,6 +1087,10 @@ function updateCpuControls() {
 }
 
 function joinRoom(roomId) {
+    if (ws.readyState !== WebSocket.OPEN) {
+        showConnectionStatus("サーバーへ接続してから入室してください。");
+        return;
+    }
     saveNameFromInput();
     if (playerName) {
         ws.send(JSON.stringify({ type: "set_name", name: playerName }));
@@ -2095,10 +2105,12 @@ ws.onclose = () => {
     connectionClosedShown = true;
     stopTurnTimer();
     showConnectionStatus("サーバーとの接続が切れました。ページを再読み込みしてください。");
+    updateRoomDisplay();
 };
 
 ws.onerror = () => {
     showConnectionStatus("サーバーとの接続でエラーが発生しました。");
+    updateRoomDisplay();
 };
 
 function setState(state) {
