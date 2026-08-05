@@ -413,6 +413,7 @@ let currentRoomState = "waiting";
 let isWaiting = false;
 let playerId = null;
 let playerName = null;
+const PLAYER_PROFILE_KEY = "primeqk_player_profile_v1";
 let currentTurnName = null;
 let currentTurnId = null;
 let turnStartAt = null;
@@ -586,6 +587,9 @@ ws.onmessage = (event) => {
     else if (msg.type === "name_set") {
         if (msg.id) playerId = msg.id;
         playerName = msg.name || playerName;
+        savePlayerProfileName(playerName);
+        const nameInput = document.getElementById('name-input');
+        if (nameInput) nameInput.value = playerName || "";
         updateSavedNameDisplay();
         renderCurrentTurn(currentTurnName, currentTurnId);
     }
@@ -2020,11 +2024,32 @@ function updateSavedNameDisplay() {
     display.innerText = playerName ? `あなたの名前：${playerName}` : "";
 }
 
+function readPlayerProfileName() {
+    try {
+        const profile = JSON.parse(localStorage.getItem(PLAYER_PROFILE_KEY) || "{}");
+        return typeof profile.display_name === "string"
+            ? profile.display_name.trim().slice(0, 24)
+            : "";
+    } catch (_error) {
+        return "";
+    }
+}
+
+function savePlayerProfileName(name) {
+    try {
+        const profile = JSON.parse(localStorage.getItem(PLAYER_PROFILE_KEY) || "{}");
+        const nextProfile = profile && typeof profile === "object" ? profile : {};
+        nextProfile.display_name = String(name || "").trim().slice(0, 24);
+        localStorage.setItem(PLAYER_PROFILE_KEY, JSON.stringify(nextProfile));
+    } catch (_error) {}
+}
+
 function saveNameFromInput() {
     const input = document.getElementById('name-input');
     const name = input ? input.value.trim() : "";
     if (name) {
         playerName = name;
+        savePlayerProfileName(name);
     }
     updateSavedNameDisplay();
     return !!name;
@@ -2043,7 +2068,15 @@ function initTopPageControls() {
     const nameBtn = document.getElementById('name-btn');
     const faceSelect = document.getElementById('top-face-mode-select');
     if (nameLabel) nameLabel.textContent = 'あなたの名前：';
-    if (nameInput) nameInput.placeholder = '名前を入力（空ならプレイヤー番号）';
+    if (nameInput) {
+        nameInput.placeholder = '名前を入力（空ならプレイヤー番号）';
+        const savedName = readPlayerProfileName();
+        if (savedName) {
+            nameInput.value = savedName;
+            playerName = savedName;
+            updateSavedNameDisplay();
+        }
+    }
     if (nameBtn) nameBtn.textContent = '名前を保存';
     if (faceSelect) {
         faceSelect.value = primeAssistFilters.face_mode;
