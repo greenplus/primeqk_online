@@ -75,6 +75,44 @@
         #room-description {
             max-width: 760px;
         }
+        .modern-client-links {
+            max-width: 760px;
+            margin: 8px 0 14px;
+            padding: 10px;
+            border: 1px solid #b9cfdf;
+            border-radius: 8px;
+            background: #f5faff;
+        }
+        .modern-client-links > p {
+            margin: 0 0 8px;
+            font-weight: bold;
+        }
+        .modern-client-link-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .modern-client-link {
+            display: grid;
+            gap: 2px;
+            min-width: 210px;
+            flex: 1 1 240px;
+            border: 1px solid #8fb4d0;
+            border-radius: 7px;
+            background: white;
+            padding: 9px 11px;
+            color: #174f78;
+            text-decoration: none;
+        }
+        .modern-client-link:hover,
+        .modern-client-link:focus-visible {
+            border-color: #267eb8;
+            background: #eaf6ff;
+        }
+        .modern-client-link span {
+            color: #526773;
+            font-size: 0.86rem;
+        }
         .room-section-title {
             margin: 10px 0 4px;
         }
@@ -216,6 +254,19 @@
   <!-- 部屋一覧 -->
   <div id="state-room-list">
       <h2>素数大富豪＋</h2>
+      <nav class="modern-client-links" aria-label="新しい素数大富豪画面">
+          <p>新しい画面はこちら</p>
+          <div class="modern-client-link-list">
+              <a class="modern-client-link" href="https://greenplus.github.io/qkplus/">
+                  <strong>素数大富豪＋</strong>
+                  <span>Classic・Plusを新しい画面で遊ぶ</span>
+              </a>
+              <a class="modern-client-link" href="https://greenplus.github.io/qkneo/">
+                  <strong>素数大富豪NEO</strong>
+                  <span>登録リストとアシストを使って遊ぶ</span>
+              </a>
+          </div>
+      </nav>
       <div id="name-prompt">
         <label for="name-input">あなたの名前：</label>
         <input id="name-input" type="text" placeholder="名前を入力" />
