@@ -78,14 +78,23 @@
         .modern-client-links {
             max-width: 760px;
             margin: 8px 0 14px;
-            padding: 10px;
-            border: 1px solid #b9cfdf;
-            border-radius: 8px;
-            background: #f5faff;
+            padding: 16px;
+            box-sizing: border-box;
+            border: 2px solid #2468b3;
+            border-radius: 12px;
+            background: #e8f1fb;
+            color: #17211d;
+            font-family: system-ui, sans-serif;
+            box-shadow: 0 10px 28px rgba(28, 74, 123, 0.1);
+        }
+        .modern-client-links > h3 {
+            margin: 0 0 8px;
+            font-size: 1.2rem;
+            color: #184f8e;
         }
         .modern-client-links > p {
-            margin: 0 0 8px;
-            font-weight: bold;
+            margin: 0 0 12px;
+            line-height: 1.5;
         }
         .modern-client-link-list {
             display: flex;
@@ -95,14 +104,18 @@
         .modern-client-link {
             display: grid;
             gap: 2px;
-            min-width: 210px;
+            min-width: 0;
             flex: 1 1 240px;
-            border: 1px solid #8fb4d0;
-            border-radius: 7px;
+            border: 1px solid #2468b3;
+            border-radius: 9px;
             background: white;
-            padding: 9px 11px;
-            color: #174f78;
+            padding: 12px;
+            color: #184f8e;
             text-decoration: none;
+        }
+        .modern-client-link.primary {
+            background: #2468b3;
+            color: white;
         }
         .modern-client-link:hover,
         .modern-client-link:focus-visible {
@@ -112,6 +125,16 @@
         .modern-client-link span {
             color: #526773;
             font-size: 0.86rem;
+        }
+        .modern-client-link.primary span {
+            color: white;
+        }
+        .modern-client-link.primary:hover,
+        .modern-client-link.primary:focus-visible {
+            background: #184f8e;
+        }
+        #legacy-lobby > summary {
+            cursor: pointer;
         }
         .room-section-title {
             margin: 10px 0 4px;
@@ -255,11 +278,12 @@
   <div id="state-room-list">
       <h2>素数大富豪＋</h2>
       <nav class="modern-client-links" aria-label="新しい素数大富豪画面">
-          <p>新しい画面はこちら</p>
+          <h3>この画面は旧版です。新しい画面はこちら</h3>
+          <p>快適に対戦を楽しむため、新しい画面をご利用ください。</p>
           <div class="modern-client-link-list">
-              <a class="modern-client-link" href="https://greenplus.github.io/qkplus/">
+              <a class="modern-client-link primary" href="https://greenplus.github.io/qkplus/">
                   <strong>素数大富豪＋</strong>
-                  <span>Classic・Plusを新しい画面で遊ぶ</span>
+                  <span>Classic・Plus・大会を新しい画面で遊ぶ →</span>
               </a>
               <a class="modern-client-link" href="https://greenplus.github.io/qkneo/">
                   <strong>素数大富豪NEO</strong>
@@ -267,6 +291,8 @@
               </a>
           </div>
       </nav>
+      <details id="legacy-lobby">
+      <summary>旧画面で遊ぶ（名前・部屋一覧）</summary>
       <div id="name-prompt">
         <label for="name-input">あなたの名前：</label>
         <input id="name-input" type="text" placeholder="名前を入力" />
@@ -282,6 +308,7 @@
           </select>
       </details>
       <div id="rooms"></div>
+      </details>
       <div id="room-description">
           <p>素数大富豪＋へようこそ！</p>
           <p>素数大富豪＋はpermil氏の「
@@ -370,7 +397,7 @@
     <!-- ターン表示エリア -->
     <div id="turn-display" style="margin-bottom:10px;">
         現在のターン: <span id="current-turn">(未設定)</span><br>
-        経過時間: <span id="turn-elapsed">0</span>秒
+        <span id="turn-time-label">経過時間</span>: <span id="turn-elapsed">0</span>秒
     </div>
 
     <!-- ゲーム状況表示 -->
@@ -446,7 +473,6 @@ const ws = new WebSocket("wss://web-production-c8e68.up.railway.app/ws");
 let currentRoom = null;
 let roomCounts = {};
 let roomRules = {};
-let roomCategories = {};
 let roomCompositeFlags = {};
 let roomPrimeRules = {};
 let roomAssistFlags = {};
@@ -468,6 +494,9 @@ const PLAYER_PROFILE_KEY = "primeqk_player_profile_v1";
 let currentTurnName = null;
 let currentTurnId = null;
 let turnStartAt = null;
+let turnDeadlineAt = null;
+let turnTimeoutEnabled = false;
+let turnServerOffsetMs = 0;
 let turnTimerId = null;
 let lastTurnName = null;
 let lastTurnKey = null;
@@ -478,12 +507,29 @@ let registeredCompositeValues = new Set();
 let registeredSampleOptions = [];
 let primeAssistTimerId = null;
 let lastPrimeAssistCandidates = [];
-const roomCategoryDescriptions = {
-    Classic: "いつもの素数大富豪。手札枚数を減らせば初心者も安心。",
-    Plus: "様々な特殊ルールを、自動判定付きで遊ぼう。",
-    Neo: "素数リストでアシストされる、全く新しい体験の素数大富豪。",
-    Events: "イベント「素数大富豪百鬼夜行」不定期開催中。今までの記録はこちら。"
-};
+// 素数大富豪＋の product-config.js と同じ分類・順序。
+const roomGroups = [
+    {
+        label: "Classic",
+        description: "いつもの素数大富豪。手札枚数を減らせば初心者も安心。",
+        rooms: ["room_1", "room_2", "room_3", "room_4", "room_5", "room_6", "classic_multi_beginner", "classic_multi_normal"]
+    },
+    {
+        label: "Plus",
+        description: "様々な特殊ルールを、自動判定付きで遊ぼう。",
+        rooms: ["room_7", "room_8", "room_9", "hyakki_archive_1"]
+    },
+    {
+        label: "大会",
+        description: "定期大会・百鬼夜行の手動対戦と練習。",
+        rooms: ["plus_tournament_1", "hyakki_yagyo_1", "hyakki_yagyo_2", "hyakki_yagyo_3"]
+    }
+];
+const newUiOnlyRooms = new Map([
+    ["hyakki_archive_1", "百鬼夜行・ルール選択"],
+    ["plus_tournament_1", "定期大会"]
+]);
+const maxRoomPlayers = 10;
 const primeAssistFilterDefs = [
     {
         key: "count_scope",
@@ -611,10 +657,6 @@ ws.onmessage = (event) => {
     if (msg.type === "room_counts") {
         roomCounts = msg.counts;
           if (msg.rules) roomRules = msg.rules; // ここで初期化
-          if (msg.room_categories) roomCategories = msg.room_categories;
-          if (msg.room_category_descriptions) {
-              Object.assign(roomCategoryDescriptions, msg.room_category_descriptions);
-          }
           if (msg.allow_composite) roomCompositeFlags = msg.allow_composite;
           if (msg.prime_rules) roomPrimeRules = msg.prime_rules;
           if (msg.assist_enabled) roomAssistFlags = msg.assist_enabled;
@@ -648,7 +690,6 @@ ws.onmessage = (event) => {
         // playerが部屋に入っているか、対戦か観戦かに限って更新
         roomCounts[msg.room_id] = msg.count;
         roomRules[msg.room_id]  = msg.rule;   // 受け取る
-        if (msg.category) roomCategories[msg.room_id] = msg.category;
         if (typeof msg.description === "string") roomDescriptions[msg.room_id] = msg.description;
         if (Array.isArray(msg.cpu_profiles)) roomCpuProfiles[msg.room_id] = msg.cpu_profiles;
         if (typeof msg.allow_composite === "boolean") roomCompositeFlags[msg.room_id] = msg.allow_composite;
@@ -779,9 +820,7 @@ ws.onmessage = (event) => {
         // action_result, penalty, passの統合
         // 現在のターン、デッキ枚数、場のカードの更新
         renderCurrentTurn(msg.current_turn, msg.current_turn_id);
-        if (turnKey(msg.current_turn, msg.current_turn_id) !== lastTurnKey) {
-            startTurnTimer(msg.current_turn, msg.current_turn_id);
-        }
+        syncTurnTimer(msg, msg.current_turn, msg.current_turn_id);
         document.getElementById('deck-count').innerText = msg.deck_count;
         // スートは抜いて数を半角スペース区切りで繋げる
         const fieldEl = document.getElementById('field-number');
@@ -847,9 +886,7 @@ ws.onmessage = (event) => {
     else if (msg.type === "turn_update" || msg.type === "next_turn") {
         // ターン表示の更新
         renderCurrentTurn(msg.current_turn, msg.current_turn_id);
-        if (msg.reset_timer !== false) {
-            startTurnTimer(msg.current_turn, msg.current_turn_id);
-        }
+        syncTurnTimer(msg, msg.current_turn, msg.current_turn_id, msg.reset_timer !== false);
         console.log("Turn update = ", msg.current_turn);
         schedulePrimeAssist();
     }
@@ -1002,6 +1039,8 @@ function startTurnTimer(turnName, turnId = null) {
     }
 
     turnStartAt = Date.now();
+    turnDeadlineAt = null;
+    turnTimeoutEnabled = false;
     lastTurnName = turnName;
     lastTurnKey = turnKey(turnName, turnId);
 
@@ -1016,16 +1055,51 @@ function startTurnTimer(turnName, turnId = null) {
     }, 1000);
 }
 
+function parseTurnClockTime(value) {
+    const parsed = Date.parse(value || "");
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+function syncTurnTimer(message, turnName, turnId = null, forceReset = false) {
+    const serverNow = parseTurnClockTime(message?.server_now);
+    if (serverNow !== null) turnServerOffsetMs = serverNow - Date.now();
+
+    if (message && Object.prototype.hasOwnProperty.call(message, "turn_started_at")) {
+        const startedAt = parseTurnClockTime(message.turn_started_at);
+        if (!turnName || startedAt === null) {
+            stopTurnTimer();
+            return;
+        }
+        turnStartAt = startedAt;
+        turnDeadlineAt = parseTurnClockTime(message.turn_deadline_at);
+        turnTimeoutEnabled = message.turn_timeout_enabled === true;
+        lastTurnName = turnName;
+        lastTurnKey = turnKey(turnName, turnId);
+        if (turnTimerId !== null) clearInterval(turnTimerId);
+        updateTurnElapsedLabel();
+        turnTimerId = setInterval(updateTurnElapsedLabel, 1000);
+        return;
+    }
+
+    if (forceReset || turnKey(turnName, turnId) !== lastTurnKey) {
+        startTurnTimer(turnName, turnId);
+    }
+}
+
 function stopTurnTimer() {
     if (turnTimerId !== null) {
         clearInterval(turnTimerId);
         turnTimerId = null;
     }
     turnStartAt = null;
+    turnDeadlineAt = null;
+    turnTimeoutEnabled = false;
     lastTurnName = null;
     lastTurnKey = null;
 
     const elapsedEl = document.getElementById('turn-elapsed');
+    const labelEl = document.getElementById('turn-time-label');
+    if (labelEl) labelEl.innerText = '経過時間';
     if (elapsedEl) {
         elapsedEl.innerText = '0';
         elapsedEl.classList.remove('elapsed-warning', 'elapsed-danger');
@@ -1034,76 +1108,70 @@ function stopTurnTimer() {
 
 function updateTurnElapsedLabel() {
     const elapsedEl = document.getElementById('turn-elapsed');
+    const labelEl = document.getElementById('turn-time-label');
     if (!elapsedEl) return;
 
     if (turnStartAt === null) {
         elapsedEl.innerText = '0';
         elapsedEl.classList.remove('elapsed-warning', 'elapsed-danger');
+        if (labelEl) labelEl.innerText = '経過時間';
         return;
     }
 
-    const elapsedSec = Math.floor((Date.now() - turnStartAt) / 1000);
+    const serverNow = Date.now() + turnServerOffsetMs;
+    if (turnTimeoutEnabled && turnDeadlineAt !== null) {
+        const remainingSec = Math.max(0, Math.ceil((turnDeadlineAt - serverNow) / 1000));
+        if (labelEl) labelEl.innerText = '残り時間';
+        elapsedEl.innerText = String(remainingSec);
+        elapsedEl.classList.toggle('elapsed-warning', remainingSec <= 20 && remainingSec > 10);
+        elapsedEl.classList.toggle('elapsed-danger', remainingSec <= 10);
+        return;
+    }
+
+    const elapsedSec = Math.max(0, Math.floor((serverNow - turnStartAt) / 1000));
+    if (labelEl) labelEl.innerText = '経過時間';
     elapsedEl.innerText = String(elapsedSec);
-    elapsedEl.classList.toggle('elapsed-warning', elapsedSec >= 60 && elapsedSec < 120);
-    elapsedEl.classList.toggle('elapsed-danger', elapsedSec >= 120);
+    elapsedEl.classList.remove('elapsed-warning', 'elapsed-danger');
 }
 
 function updateRoomDisplay() {
     const roomsDiv = document.getElementById('rooms');
     roomsDiv.innerHTML = '';
-    const sortedRoomIds = Object.keys(roomRules).sort((a, b) => roomNumber(a) - roomNumber(b));
-    const categoryNames = [];
-    sortedRoomIds.forEach(roomId => {
-        const category = roomCategories[roomId] || "Other";
-        if (!categoryNames.includes(category)) categoryNames.push(category);
-    });
-    Object.keys(roomCategoryDescriptions).forEach(category => {
-        if (!categoryNames.includes(category)) categoryNames.push(category);
-    });
-
-    categoryNames.forEach(category => {
-        const roomIds = sortedRoomIds.filter(roomId => (roomCategories[roomId] || "Other") === category);
-        const categoryDescription = roomCategoryDescriptions[category] || "";
-        if (!roomIds.length && !categoryDescription) return;
-
+    roomGroups.forEach(group => {
         const heading = document.createElement('h3');
         heading.className = 'room-section-title';
-        heading.innerText = category;
+        heading.innerText = group.label;
         roomsDiv.appendChild(heading);
-        if (categoryDescription) {
-            const description = document.createElement('div');
-            description.className = 'room-section-description';
-            if (category === "Events") {
-                description.appendChild(document.createTextNode("イベント「素数大富豪百鬼夜行」不定期開催中。今までの記録は"));
-                const link = document.createElement('a');
-                link.href = "https://docs.google.com/spreadsheets/d/1w42QneoEduINdyTf1nWM7ODCRNWF_yU-Pfdi2G9PqLI/edit?usp=sharing";
-                link.textContent = "こちら";
-                description.appendChild(link);
-                description.appendChild(document.createTextNode("。"));
-            } else {
-                description.innerText = categoryDescription;
-            }
-            roomsDiv.appendChild(description);
-        }
+        const description = document.createElement('div');
+        description.className = 'room-section-description';
+        description.innerText = group.description;
+        roomsDiv.appendChild(description);
 
-        roomIds.forEach(roomId => {
+        group.rooms.forEach(roomId => {
             const roomEl = document.createElement('div');
+            if (newUiOnlyRooms.has(roomId)) {
+                roomEl.append(`${newUiOnlyRooms.get(roomId)} - `);
+                const link = document.createElement('a');
+                link.href = 'https://greenplus.github.io/qkplus/';
+                link.textContent = '新UIで入室';
+                roomEl.appendChild(link);
+                roomsDiv.appendChild(roomEl);
+                return;
+            }
+            const available = Object.prototype.hasOwnProperty.call(roomCounts, roomId);
+            if (!available) return;
             const count = roomCounts[roomId] || 0;
             roomEl.innerText = `${roomId} (${roomRules[roomId]}) - 人数:${count}`;
             const joinBtn = document.createElement('button');
             joinBtn.innerText = '入室';
-            joinBtn.disabled = ws.readyState !== WebSocket.OPEN;
-            if (joinBtn.disabled) joinBtn.title = 'サーバーへの接続後に入室できます';
+            joinBtn.disabled = ws.readyState !== WebSocket.OPEN || count >= maxRoomPlayers;
+            if (count >= maxRoomPlayers) joinBtn.title = '満員です';
+            else if (joinBtn.disabled) joinBtn.title = 'サーバーへの接続後に入室できます';
             joinBtn.onclick = () => joinRoom(roomId);
             roomEl.appendChild(joinBtn);
             roomsDiv.appendChild(roomEl);
         });
     });
-}
-
-function roomNumber(roomId) {
-    const match = String(roomId).match(/^room_(\d+)$/);
-    return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
 }
 
 function updateRoomDescription() {
@@ -1142,6 +1210,10 @@ function updateCpuControls() {
 }
 
 function joinRoom(roomId) {
+    if (newUiOnlyRooms.has(roomId) || !roomGroups.some(group => group.rooms.includes(roomId)) ||
+        !Object.prototype.hasOwnProperty.call(roomCounts, roomId) || roomCounts[roomId] >= maxRoomPlayers) {
+        return;
+    }
     if (ws.readyState !== WebSocket.OPEN) {
         showConnectionStatus("サーバーへ接続してから入室してください。");
         return;
